@@ -12,7 +12,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.core.annotation.MergedAnnotation;
+import org.springframework.core.annotation.MergedAnnotations;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
@@ -48,21 +49,23 @@ final class IpwhoAnnotationInterceptor implements HandlerInterceptor {
 	}
 
 	private static void add(List<Rule> rules, AnnotatedElement element, String where) {
-		BlockCountries block = find(element, BlockCountries.class);
-		if (block != null) {
+		for (BlockCountries block : find(element, BlockCountries.class)) {
 			rules.add(Rule.block(Arrays.asList(block.value()), "@BlockCountries on " + where)
 				.with(block.blockUnknown(), block.status()));
 		}
-		AllowCountries allow = find(element, AllowCountries.class);
-		if (allow != null) {
+		for (AllowCountries allow : find(element, AllowCountries.class)) {
 			rules.add(Rule.allow(Arrays.asList(allow.value()), "@AllowCountries on " + where)
 				.with(allow.blockUnknown(), allow.status()));
 		}
 	}
 
-	// Also finds annotations on superclasses, interfaces and overridden methods.
-	private static <A extends Annotation> A find(AnnotatedElement element, Class<A> annotation) {
-		return AnnotatedElementUtils.findMergedAnnotation(element, annotation);
+	// Every one of them: on superclasses, interfaces and overridden methods too, so a
+	// subclass with its own rule keeps the rules above it.
+	private static <A extends Annotation> List<A> find(AnnotatedElement element, Class<A> annotation) {
+		return MergedAnnotations.from(element, MergedAnnotations.SearchStrategy.TYPE_HIERARCHY)
+			.stream(annotation)
+			.map(MergedAnnotation::synthesize)
+			.toList();
 	}
 
 	private record Key(Class<?> type, Method method) {

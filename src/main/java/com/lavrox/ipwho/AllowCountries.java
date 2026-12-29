@@ -9,7 +9,8 @@ import java.lang.annotation.Target;
 /**
  * Lets through only visitors from the listed countries (and, unless {@link #blockUnknown()},
  * visitors whose country is unknown), on a controller or one of its handler methods. Rules
- * on the class and on the method both apply.
+ * on the class and on the method both apply, as do rules on a superclass, an interface or
+ * an overridden method.
  */
 @Target({ ElementType.TYPE, ElementType.METHOD })
 @Retention(RetentionPolicy.RUNTIME)

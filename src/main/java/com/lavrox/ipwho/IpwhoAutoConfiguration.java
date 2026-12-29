@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -20,6 +21,7 @@ import org.springframework.web.servlet.config.annotation.DelegatingWebMvcConfigu
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurationSupport;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 /** Sets the starter up in a servlet web application. */
@@ -91,6 +93,30 @@ public class IpwhoAutoConfiguration {
 				@Override
 				public void addArgumentResolvers(List<HandlerMethodArgumentResolver> resolvers) {
 					resolvers.add(new IpwhoInfoArgumentResolver());
+				}
+			};
+		}
+
+		/**
+		 * Puts the {@link IpwhoInfo} resolver first on every handler adapter. Spring MVC
+		 * would otherwise fill such a parameter from the query string wherever the
+		 * resolver is missing (an app that extends WebMvcConfigurationSupport) or an
+		 * earlier one claims it (@ModelAttribute).
+		 */
+		@Bean
+		static BeanPostProcessor ipwhoInfoResolverRegistrar() {
+			return new BeanPostProcessor() {
+				@Override
+				public Object postProcessAfterInitialization(Object bean, String beanName) {
+					if (bean instanceof RequestMappingHandlerAdapter adapter) {
+						List<HandlerMethodArgumentResolver> resolvers = new ArrayList<>();
+						resolvers.add(new IpwhoInfoArgumentResolver());
+						if (adapter.getArgumentResolvers() != null) {
+							resolvers.addAll(adapter.getArgumentResolvers());
+						}
+						adapter.setArgumentResolvers(resolvers);
+					}
+					return bean;
 				}
 			};
 		}

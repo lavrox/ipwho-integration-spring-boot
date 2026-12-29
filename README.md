@@ -92,7 +92,7 @@ Any of them can be `null`. In the reply, `region` and `city` often are. Location
 
 ## Block or allow countries
 
-On a controller class or a handler method. Rules on both apply.
+On a controller class or a handler method. Rules on both apply, as do rules on a superclass, an interface or an overridden method.
 
 ```java
 @BlockCountries("AQ")                                        // 403 for these
@@ -138,7 +138,8 @@ The application-wide lists cover every page of your app, so with them don't redi
 - **Annotations and `CountryRule` paths** run inside Spring MVC. They never see a request that a filter answers by itself, such as Spring Security's login or logout. Don't rely on them for Actuator endpoints or websockets; use the application-wide lists. A streaming response is checked once, before it starts.
 - **`CountryRule` paths are for your controllers, not for guarding static files.** Spring's static file handler tidies some paths that the pattern is compared with as written: with a rule on `/docs/**`, the file `static/docs/price.txt` is still served at `//docs/price.txt`. Use the application-wide lists, or serve such files from a controller.
 - If Actuator runs on a separate management port, don't rely on any of these rules there.
-- `@WebMvcTest` slices don't load the starter, so no rules run in them. Test your rules with `@SpringBootTest`.
+- If your app extends `WebMvcConfigurationSupport`, Spring ignores `WebMvcConfigurer` beans, so add `CountryRule` in that class. With annotations the app refuses to start.
+- `@WebMvcTest` slices don't load the starter: no rules run in them, and an `IpwhoInfo` parameter is filled from the request's query string there. Test with `@SpringBootTest`.
 
 ## When there is no answer
 
@@ -162,10 +163,15 @@ Failures are logged as warnings. Declare an `IpwhoErrorHandler` bean to send the
 
 The starter looks up `request.getRemoteAddr()`, which follows Spring Boot's [forwarded header handling](https://docs.spring.io/spring-boot/how-to/webserver.html). It is off unless Spring Boot recognises a cloud platform (Kubernetes, for example). Behind your own proxy or load balancer, with Tomcat, turn on the web server's handling:
 
+Use the one for your version. Spring Boot 4.2 refuses to start with both.
+
 ```properties
 # Spring Boot 4.1
 server.forward-headers-strategy=native
-# Spring Boot 4.2 (the old name above still works there, deprecated)
+```
+
+```properties
+# Spring Boot 4.2 (the 4.1 name, on its own, still works there, deprecated)
 server.request.header.forwarded.strategy=web-server
 ```
 

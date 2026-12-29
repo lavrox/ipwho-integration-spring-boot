@@ -230,6 +230,12 @@ final class Support {
 			return this;
 		}
 
+		/** Another application class in place of the usual one and its routes. */
+		Builder main(Class<?> main) {
+			this.sources.set(0, main);
+			return this;
+		}
+
 		Builder with(Class<?> source) {
 			this.sources.add(source);
 			return this;

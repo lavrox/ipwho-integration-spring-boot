@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -16,16 +17,20 @@ import jakarta.servlet.Filter;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
 
+import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.SpringBootVersion;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.runner.ReactiveWebApplicationContextRunner;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.server.RequestPath;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurationSupport;
 import org.springframework.web.socket.config.annotation.EnableWebSocket;
@@ -334,6 +339,105 @@ class WebTests {
 	@BlockCountries("DE")
 	static class Blocked {
 
+	}
+
+	// --- the IpwhoInfo parameter never comes from the request's own parameters ---
+
+	@RestController
+	static class TakesInfo {
+
+		@GetMapping("/plain")
+		String plain(IpwhoInfo visitor) {
+			return "country=" + visitor.countryCode();
+		}
+
+		@GetMapping("/optional")
+		String optional(Optional<IpwhoInfo> visitor) {
+			return "country=" + visitor.map(IpwhoInfo::countryCode).orElse("none");
+		}
+
+		@GetMapping("/model")
+		String model(@ModelAttribute IpwhoInfo visitor) {
+			return "country=" + visitor.countryCode();
+		}
+
+	}
+
+	@SpringBootConfiguration(proxyBeanMethods = false)
+	@EnableAutoConfiguration
+	@Import(TakesInfo.class)
+	static class OrdinaryApp {
+
+	}
+
+	@SpringBootConfiguration
+	@EnableAutoConfiguration
+	@Import(TakesInfo.class)
+	static class MvcSupportApp extends WebMvcConfigurationSupport {
+
+	}
+
+	@Test
+	void anIpwhoInfoParameterIsNeverFilledFromTheQueryString() {
+		for (Class<?> main : List.of(OrdinaryApp.class, MvcSupportApp.class)) {
+			try (App app = Support.app(new FakeApi()).main(main).start()) {
+				for (String path : new String[] { "/plain", "/optional", "/model" }) {
+					Reply response = app.get(GERMAN, path + "?countryCode=AU&country=Australia&isVpn=false");
+					assertThat(response.body()).as(main.getSimpleName() + path).isEqualTo("country=DE");
+				}
+			}
+		}
+	}
+
+	// --- rules above a subclass ---
+
+	@BlockCountries("DE")
+	static class GuardedBase {
+
+	}
+
+	@RestController
+	@BlockCountries("FR")
+	static class InheritsClassRule extends GuardedBase {
+
+		@GetMapping("/inherited")
+		String inherited() {
+			return SECRET;
+		}
+
+	}
+
+	static class GuardedMethodBase {
+
+		@BlockCountries("DE")
+		public String overridden() {
+			return SECRET;
+		}
+
+	}
+
+	@RestController
+	static class OverridesMethod extends GuardedMethodBase {
+
+		@Override
+		@BlockCountries("FR")
+		@GetMapping("/overridden")
+		public String overridden() {
+			return SECRET;
+		}
+
+	}
+
+	@Test
+	void aSubclassRuleAddsToTheRuleAboveIt() {
+		try (App app = Support.app(new FakeApi())
+			.with(InheritsClassRule.class)
+			.with(OverridesMethod.class)
+			.start()) {
+			assertRefused(app.get(GERMAN, "/inherited"), 403);
+			assertRefused(app.get(GERMAN, "/overridden"), 403);
+			assertThat(app.get(null, "/inherited").body()).contains(SECRET);
+		}
 	}
 
 	// --- websockets ---
